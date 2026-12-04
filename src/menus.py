@@ -10,6 +10,7 @@ from categories import (
     save_category_rules,
 )
 from database import (
+    delete_transaction,
     get_spending_summary,
     get_transactions,
     insert_transactions,
@@ -28,9 +29,10 @@ def main_menu(rules, rules_path, db_path):
         print("\n===== Bill Tracker =====\n")
         print("1. Import Transactions")
         print("2. View Transactions")
-        print("3. Manage Categories")
-        print("4. View Spending Summary")
-        print("5. Exit\n")
+        print("3. Delete Transaction")
+        print("4. Manage Categories")
+        print("5. View Spending Summary")
+        print("6. Exit\n")
 
         choice = input("Select an option: ")
 
@@ -96,9 +98,50 @@ def main_menu(rules, rules_path, db_path):
                     print("-" * 76)
 
             case "3":
-                category_menu(rules, rules_path, db_path)
+                while True:
+                    try:
+                        transaction_id = int(
+                            input(
+                                "Enter transaction ID to "
+                                "delete (0 to cancel): "
+                            )
+                        )
+                        if transaction_id < 0 or transaction_id > 2**63 - 1:
+                            print(
+                                "\nInvalid ID. Please enter a positive "
+                                "integer."
+                            )
+                        elif transaction_id == 0:
+                            break
+                        else:
+                            confirmation = (
+                                input(
+                                    f"Are you sure you want to delete "
+                                    "transaction "
+                                    f"'{transaction_id}'? (y/n): "
+                                )
+                                .strip()
+                                .lower()
+                            )
+                            if confirmation == "y":
+                                if delete_transaction(db_path, transaction_id):
+                                    print(
+                                        f"Transaction '{transaction_id}' "
+                                        "deleted successfully."
+                                    )
+                                else:
+                                    print("Transaction not found.")
+                            else:
+                                print("Transaction deletion cancelled.")
+                            break
+                    except ValueError:
+                        print("\nInvalid ID. Please enter a positive integer.")
+                        continue
 
             case "4":
+                category_menu(rules, rules_path, db_path)
+
+            case "5":
                 date_range = select_date_range()
                 if date_range is None:
                     continue
@@ -127,11 +170,11 @@ def main_menu(rules, rules_path, db_path):
                         f"{f'${total_spending:.2f}':>12}"
                     )
 
-            case "5":
+            case "6":
                 break
 
             case _:
-                print("Invalid input. Please select options from 1 to 5.")
+                print("Invalid input. Please select options from 1 to 6.")
 
 
 def category_menu(rules, rules_path, db_path):
@@ -413,7 +456,7 @@ def select_date_range():
                     last_day = calendar.monthrange(year, month)[1]
                     end_date = date(year, month, last_day)
                     return start_date.isoformat(), end_date.isoformat()
-                except ValueError:
+                except (ValueError, OverflowError):
                     print(
                         "Invalid year or month. Please enter a valid year and "
                         "a month from 1 to 12."

@@ -24,8 +24,9 @@ def main():
         rules = load_category_rules(rules_path)
     else:
         rules = {
-            "Shopping": ["amazon", "target"],
+            "Income": ["payroll"],
             "Bills": ["at&t", "comcast", "spotify"],
+            "Shopping": ["amazon", "target"],
             "Other": [],
         }
         save_category_rules(rules_path, rules)
