@@ -151,3 +151,19 @@ def get_spending_summary(db_path, start_date=None, end_date=None):
         return cursor.fetchall()
     finally:
         connection.close()
+
+
+def delete_transaction(db_path, transaction_id):
+    connection = sqlite3.connect(db_path)
+    try:
+        cursor = connection.execute(
+            "DELETE FROM transactions WHERE id = ?",
+            (transaction_id,),
+        )
+        connection.commit()
+        return cursor.rowcount > 0
+    except BaseException:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
