@@ -6,20 +6,23 @@ from tkinter import filedialog
 import pandas as pd
 
 from categories import (
-    categorize_transaction,
-    save_category_rules,
+    find_keyword,
+    validate_keyword_target,
+    validate_remove_target,
+    validate_rename_target,
 )
 from database import (
     delete_transaction,
     get_spending_summary,
     get_transactions,
-    insert_transactions,
-    recategorize_transactions,
 )
-from transactions import (
-    clean_transactions,
-    load_transactions,
-    validate_transactions,
+from services import (
+    create_category,
+    create_keyword,
+    delete_category,
+    delete_keyword,
+    import_transactions,
+    update_category,
 )
 from utils import truncate_text
 
@@ -44,16 +47,12 @@ def main_menu(rules, rules_path, db_path):
                 )
                 if file_path:
                     try:
-                        transactions = load_transactions(file_path)
-                        validate_transactions(transactions)
-                        transactions = clean_transactions(transactions)
-                        transactions["category"] = transactions[
-                            "description"
-                        ].apply(categorize_transaction, args=(rules,))
-                        transactions["date"] = transactions[
-                            "date"
-                        ].dt.strftime("%Y-%m-%d")
-                        insert_transactions(db_path, transactions)
+                        inserted_count, duplicate_count = import_transactions(
+                            db_path, file_path, rules, confirm_duplicate
+                        )
+                        print("\n===== Import Complete =====")
+                        print(f"Transactions imported: {inserted_count}")
+                        print(f"Duplicates skipped: {duplicate_count}")
                     except pd.errors.ParserError as error:
                         print(f"Invalid CSV format: {error}")
                     except ValueError as error:
@@ -114,16 +113,10 @@ def main_menu(rules, rules_path, db_path):
                         elif transaction_id == 0:
                             break
                         else:
-                            confirmation = (
-                                input(
-                                    f"Are you sure you want to delete "
-                                    "transaction "
-                                    f"'{transaction_id}'? (y/n): "
-                                )
-                                .strip()
-                                .lower()
-                            )
-                            if confirmation == "y":
+                            if confirm_action(
+                                f"Are you sure you want to delete "
+                                f"transaction '{transaction_id}'? (y/n): "
+                            ):
                                 if delete_transaction(db_path, transaction_id):
                                     print(
                                         f"Transaction '{transaction_id}' "
@@ -201,107 +194,64 @@ def category_menu(rules, rules_path, db_path):
                     print(category)
 
                 new_category = input("\nEnter new category name: ").strip()
-                while new_category == "":
-                    print("Category name cannot be empty. Try again.")
-                    new_category = input("Enter new category name: ").strip()
-
-                for category in rules:
-                    if new_category.lower() == category.lower():
-                        print(f"Category '{new_category}' already exists.")
-                        break
-                else:
-                    rules[new_category] = []
-                    save_category_rules(rules_path, rules)
+                try:
+                    create_category(rules, rules_path, new_category)
                     print(f"Category '{new_category}' saved successfully.")
+                except ValueError as error:
+                    print(error)
 
             case "3":
                 print("\n===== Existing Categories: =====")
                 for category in rules:
                     print(category)
 
-                old_category = input("\nEnter category to rename: ").strip()
-                for category in rules:
-                    if old_category.lower() == category.lower():
-                        old_category = category
-                        break
-                else:
-                    print("Category not found.")
+                category_name = input("\nEnter category to rename: ")
+                try:
+                    category_name = validate_rename_target(
+                        rules, category_name
+                    )
+                except ValueError as error:
+                    print(error)
                     continue
 
-                if old_category == "Other":
-                    print("The 'Other' category cannot be renamed.")
-                    continue
-                else:
-                    while True:
-                        new_category = input(
-                            "Enter new category name: "
-                        ).strip()
-
-                        if new_category == "":
-                            print("Category name cannot be empty.")
-                            continue
-
-                        if new_category == old_category:
-                            print(
-                                f"Category '{old_category}' already has that "
-                                "name. Try again."
-                            )
-                            continue
-
-                        for category in rules:
-                            if (
-                                new_category.lower() == category.lower()
-                                and category != old_category
-                            ):
-                                print(
-                                    f"Category '{new_category}' already "
-                                    "exists."
-                                )
-                                break
-                        else:
-                            rules[new_category] = rules.pop(old_category)
-                            save_and_sync_rules(rules_path, db_path, rules)
-                            print("Category renamed successfully.")
-                            break
-
-                        retry = (
-                            input("Try another name? (y/n): ").strip().lower()
+                while True:
+                    new_category = input("Enter new category name: ")
+                    try:
+                        update_category(
+                            rules,
+                            rules_path,
+                            db_path,
+                            category_name,
+                            new_category,
                         )
-                        if retry != "y":
-                            break
+                        print("Category renamed successfully.")
+                        break
+                    except ValueError as error:
+                        print(error)
+
+                    if not confirm_action("Try another name? (y/n): "):
+                        break
 
             case "4":
                 print("\n===== Existing Categories: =====")
                 for category in rules:
                     print(category)
 
-                remove_category = input("\nEnter category to remove: ").strip()
-                for category in rules:
-                    if remove_category.lower() == category.lower():
-                        remove_category = category
-                        break
-                else:
-                    print("Category not found.")
+                category_name = input("\nEnter category to remove: ")
+                try:
+                    category_name = validate_remove_target(
+                        rules, category_name
+                    )
+                except ValueError as error:
+                    print(error)
                     continue
 
-                if remove_category == "Other":
-                    print("The 'Other' category cannot be removed.")
-                    continue
-
-                confirmation = (
-                    input(
-                        f"Are you sure you want to remove "
-                        f"'{remove_category}'? (y/n): "
-                    )
-                    .strip()
-                    .lower()
-                )
-                if confirmation == "y":
-                    del rules[remove_category]
-                    save_and_sync_rules(rules_path, db_path, rules)
-                    print(
-                        f"Category '{remove_category}' removed successfully."
-                    )
+                if confirm_action(
+                    f"Are you sure you want to remove "
+                    f"'{category_name}'? (y/n): "
+                ):
+                    delete_category(rules, rules_path, db_path, category_name)
+                    print(f"Category '{category_name}' removed successfully.")
                 else:
                     print("Category removal cancelled.")
 
@@ -336,102 +286,84 @@ def keyword_menu(rules, rules_path, db_path):
                 for category, keywords in rules.items():
                     print(f"{category}: {', '.join(keywords)}")
 
-                keyword_category = input(
+                category_name = input(
                     "\nEnter the category to add a new keyword: "
-                ).strip()
-                for category in rules:
-                    if keyword_category.lower() == category.lower():
-                        keyword_category = category
+                )
+                try:
+                    validate_keyword_target(rules, category_name)
+                except ValueError as error:
+                    print(error)
+                    continue
+
+                while True:
+                    new_keyword = input("Enter new keyword: ")
+
+                    try:
+                        create_keyword(
+                            rules,
+                            rules_path,
+                            db_path,
+                            category_name,
+                            new_keyword,
+                        )
+                        print(f"Keyword '{new_keyword}' saved successfully.")
                         break
-                else:
-                    print("Category not found.")
-                    continue
-
-                if keyword_category == "Other":
-                    print(
-                        "'Other' is the default category and cannot have "
-                        "keywords."
-                    )
-                    continue
-
-                new_keyword = input("Enter new keyword: ").strip()
-
-                while new_keyword == "":
-                    print("Keyword cannot be empty. Try again.")
-                    new_keyword = input("Enter new keyword: ").strip()
-
-                duplicate_found = False
-                for category, keywords in rules.items():
-                    for keyword in keywords:
-                        if new_keyword.lower() == keyword.lower():
-                            duplicate_found = True
-                            print(f"Keyword '{new_keyword}' already exists.")
+                    except ValueError as error:
+                        print(error)
+                        if not confirm_action("Try another keyword? (y/n): "):
                             break
-                    if duplicate_found:
-                        break
-
-                if not duplicate_found:
-                    rules[keyword_category].append(new_keyword)
-                    save_and_sync_rules(rules_path, db_path, rules)
-                    print(f"Keyword '{new_keyword}' saved successfully.")
 
             case "3":
                 print("\n===== Existing Categories and Keywords: =====")
                 for category, keywords in rules.items():
                     print(f"{category}: {', '.join(keywords)}")
 
-                keyword_category = input(
+                category_name = input(
                     "\nEnter the category to remove a keyword: "
-                ).strip()
-                for category in rules:
-                    if keyword_category.lower() == category.lower():
-                        keyword_category = category
-                        break
-                else:
-                    print("Category not found.")
-                    continue
-
-                if keyword_category == "Other":
-                    print(
-                        "'Other' is the default category and has no keywords "
-                        "to remove."
-                    )
-                    continue
-
-                remove_keyword = input("Enter keyword to remove: ").strip()
-                for keyword in rules[keyword_category]:
-                    if remove_keyword.lower() == keyword.lower():
-                        remove_keyword = keyword
-                        break
-                else:
-                    print("Keyword not found.")
-                    continue
-
-                confirmation = (
-                    input(
-                        f"Are you sure you want to remove '{remove_keyword}'? "
-                        "(y/n): "
-                    )
-                    .strip()
-                    .lower()
                 )
-                if confirmation == "y":
-                    rules[keyword_category].remove(remove_keyword)
-                    save_and_sync_rules(rules_path, db_path, rules)
-                    print(f"Keyword '{remove_keyword}' removed successfully.")
-                else:
-                    print("Keyword removal cancelled.")
+                try:
+                    category_name = validate_keyword_target(
+                        rules, category_name
+                    )
+                except ValueError as error:
+                    print(error)
+                    continue
+
+                while True:
+                    keyword_name = input("Enter keyword to remove: ")
+                    try:
+                        keyword_name = find_keyword(
+                            rules, category_name, keyword_name
+                        )
+                    except ValueError as error:
+                        print(error)
+                        if not confirm_action("Try another keyword? (y/n): "):
+                            break
+                        continue
+
+                    if confirm_action(
+                        f"Are you sure you want to remove "
+                        f"'{keyword_name}' from '{category_name}'? (y/n): "
+                    ):
+                        delete_keyword(
+                            rules,
+                            rules_path,
+                            db_path,
+                            category_name,
+                            keyword_name,
+                        )
+                        print(
+                            f"Keyword '{keyword_name}' removed successfully."
+                        )
+                    else:
+                        print("Keyword removal cancelled.")
+                    break
 
             case "4":
                 break
 
             case _:
                 print("Invalid input. Please select options from 1 to 4.")
-
-
-def save_and_sync_rules(rules_path, db_path, rules):
-    save_category_rules(rules_path, rules)
-    recategorize_transactions(db_path, rules)
 
 
 def select_date_range():
@@ -487,3 +419,20 @@ def select_date_range():
 
             case _:
                 print("Invalid input. Please select options from 1 to 4.")
+
+
+def confirm_duplicate(transaction):
+    print(f"\nDuplicate transaction: {transaction}")
+    return confirm_action("Duplicate found. Insert anyway? (y/n): ")
+
+
+def confirm_action(prompt):
+    while True:
+        confirmation = input(prompt).strip().lower()
+
+        if confirmation == "y":
+            return True
+        elif confirmation == "n":
+            return False
+        else:
+            print("Invalid input. Please enter y or n.")

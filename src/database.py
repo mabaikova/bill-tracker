@@ -49,7 +49,7 @@ def is_duplicate(transaction, existing_transactions):
     return False
 
 
-def insert_transactions(db_path, transactions):
+def insert_transactions(db_path, transactions, confirm_duplicate):
     connection = sqlite3.connect(db_path)
     try:
         existing_transactions = get_transactions(db_path)
@@ -63,22 +63,10 @@ def insert_transactions(db_path, transactions):
             should_insert = True
 
             if duplicate:
-                print(f"\nDuplicate transaction: {transaction}")
-                while True:
-                    confirmation = (
-                        input("Duplicate found. Insert anyway? (y/n): ")
-                        .strip()
-                        .lower()
-                    )
+                should_insert = confirm_duplicate(transaction)
 
-                    if confirmation == "y":
-                        break
-                    elif confirmation == "n":
-                        should_insert = False
-                        duplicate_count += 1
-                        break
-                    else:
-                        print("Invalid input. Try again.")
+                if not should_insert:
+                    duplicate_count += 1
 
             if should_insert:
                 cursor = connection.execute(
@@ -97,9 +85,7 @@ def insert_transactions(db_path, transactions):
     finally:
         connection.close()
 
-    print("\n===== Import Complete =====")
-    print(f"Transactions imported: {inserted_count}")
-    print(f"Duplicates skipped: {duplicate_count}")
+    return inserted_count, duplicate_count
 
 
 def recategorize_transactions(db_path, rules):
