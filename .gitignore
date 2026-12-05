@@ -2,3 +2,9 @@
 *.db
 __pycache__/
 *.pyc
+
+# Transaction CSV files
+*.csv
+
+# Allow sample data
+!data/sample_transactions.csv
