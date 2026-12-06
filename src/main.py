@@ -1,39 +1,12 @@
 import json
 import sqlite3
-from pathlib import Path
 
-from categories import (
-    load_category_rules,
-    save_category_rules,
-)
-from database import (
-    create_database,
-    recategorize_transactions,
-)
+from initialization import initialize_application
 from menus import main_menu
 
 
 def main():
-    project_root = Path(__file__).resolve().parent.parent
-    rules_path = project_root / "config" / "category_rules.json"
-    db_path = project_root / "data" / "transactions.db"
-    rules_path.parent.mkdir(parents=True, exist_ok=True)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-
-    if rules_path.exists():
-        rules = load_category_rules(rules_path)
-    else:
-        rules = {
-            "Income": ["payroll"],
-            "Bills": ["at&t", "comcast", "spotify"],
-            "Shopping": ["amazon", "target"],
-            "Other": [],
-        }
-        save_category_rules(rules_path, rules)
-
-    create_database(db_path)
-    recategorize_transactions(db_path, rules)
-
+    rules, rules_path, db_path = initialize_application()
     main_menu(rules, rules_path, db_path)
 
 
