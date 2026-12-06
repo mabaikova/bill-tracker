@@ -7,6 +7,7 @@ from categories import (
     load_category_rules,
 )
 from database import (
+    delete_transaction,
     get_spending_summary,
     get_transactions,
 )
@@ -219,3 +220,20 @@ def remove_keyword(category_name: str, keyword_name: str):
         )
 
     return {"message": "Keyword removed successfully."}
+
+
+@app.delete("/transactions/{transaction_id}")
+def remove_transaction(transaction_id: int):
+    if transaction_id <= 0 or transaction_id > 2**63 - 1:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid transaction ID.",
+        )
+
+    if not delete_transaction(app.state.db_path, transaction_id):
+        raise HTTPException(
+            status_code=404,
+            detail="Transaction not found.",
+        )
+
+    return {"message": "Transaction removed successfully."}
