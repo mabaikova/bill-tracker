@@ -1,7 +1,13 @@
 from contextlib import asynccontextmanager
 from datetime import date
 
-from fastapi import FastAPI, HTTPException
+import pandas as pd
+from fastapi import (
+    FastAPI,
+    File,
+    HTTPException,
+    UploadFile,
+)
 
 from categories import (
     load_category_rules,
@@ -24,6 +30,7 @@ from services import (
     create_keyword,
     delete_category,
     delete_keyword,
+    import_transactions,
     update_category,
 )
 
@@ -237,3 +244,41 @@ def remove_transaction(transaction_id: int):
         )
 
     return {"message": "Transaction removed successfully."}
+
+
+@app.post("/transactions/import", status_code=201)
+def upload_transactions(
+    file: UploadFile = File(...),
+    allow_duplicates: bool = False,
+):
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only CSV files are supported.",
+        )
+
+    rules = load_category_rules(app.state.rules_path)
+
+    try:
+        inserted_count, duplicate_count = import_transactions(
+            app.state.db_path,
+            file.file,
+            rules,
+            lambda _: allow_duplicates,
+        )
+    except pd.errors.ParserError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid CSV format: {error}",
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Import failed: {error}",
+        )
+
+    return {
+        "message": "Transactions imported successfully.",
+        "inserted_count": inserted_count,
+        "duplicate_count": duplicate_count,
+    }
