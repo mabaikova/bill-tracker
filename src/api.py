@@ -21,7 +21,9 @@ from initialization import initialize_application
 from models import (
     CategoryCreate,
     CategoryUpdate,
+    ImportResponse,
     KeywordCreate,
+    MessageResponse,
     SpendingSummaryResponse,
     TransactionResponse,
 )
@@ -57,17 +59,21 @@ def validate_date_range(start_date, end_date):
         )
 
 
-@app.get("/")
+@app.get("/", tags=["General"])
 def root():
     return {"message": "Bill Tracker API is running"}
 
 
-@app.get("/health")
+@app.get("/health", tags=["General"])
 def health_check():
     return {"status": "ok"}
 
 
-@app.get("/transactions", response_model=list[TransactionResponse])
+@app.get(
+    "/transactions",
+    response_model=list[TransactionResponse],
+    tags=["Transactions"],
+)
 def list_transactions(
     start_date: date | None = None,
     end_date: date | None = None,
@@ -101,7 +107,11 @@ def list_transactions(
     return result
 
 
-@app.get("/spending-summary", response_model=list[SpendingSummaryResponse])
+@app.get(
+    "/spending-summary",
+    response_model=list[SpendingSummaryResponse],
+    tags=["Reports"],
+)
 def list_spending_summary(
     start_date: date | None = None,
     end_date: date | None = None,
@@ -123,12 +133,21 @@ def list_spending_summary(
     return result
 
 
-@app.get("/categories", response_model=dict[str, list[str]])
+@app.get(
+    "/categories",
+    response_model=dict[str, list[str]],
+    tags=["Categories"],
+)
 def list_categories():
     return load_category_rules(app.state.rules_path)
 
 
-@app.post("/categories", status_code=201)
+@app.post(
+    "/categories",
+    response_model=MessageResponse,
+    status_code=201,
+    tags=["Categories"],
+)
 def add_category(category: CategoryCreate):
     rules = load_category_rules(app.state.rules_path)
 
@@ -147,7 +166,11 @@ def add_category(category: CategoryCreate):
     return {"message": "Category added successfully."}
 
 
-@app.patch("/categories/{category_name}")
+@app.patch(
+    "/categories/{category_name}",
+    response_model=MessageResponse,
+    tags=["Categories"],
+)
 def rename_category(category_name: str, category: CategoryUpdate):
     rules = load_category_rules(app.state.rules_path)
     try:
@@ -167,7 +190,11 @@ def rename_category(category_name: str, category: CategoryUpdate):
     return {"message": "Category renamed successfully."}
 
 
-@app.delete("/categories/{category_name}")
+@app.delete(
+    "/categories/{category_name}",
+    response_model=MessageResponse,
+    tags=["Categories"],
+)
 def remove_category(category_name: str):
     rules = load_category_rules(app.state.rules_path)
 
@@ -187,7 +214,12 @@ def remove_category(category_name: str):
     return {"message": "Category removed successfully."}
 
 
-@app.post("/categories/{category_name}/keywords", status_code=201)
+@app.post(
+    "/categories/{category_name}/keywords",
+    response_model=MessageResponse,
+    status_code=201,
+    tags=["Categories"],
+)
 def add_keyword(category_name: str, keyword: KeywordCreate):
     rules = load_category_rules(app.state.rules_path)
 
@@ -208,7 +240,11 @@ def add_keyword(category_name: str, keyword: KeywordCreate):
     return {"message": "Keyword added successfully."}
 
 
-@app.delete("/categories/{category_name}/keywords/{keyword_name}")
+@app.delete(
+    "/categories/{category_name}/keywords/{keyword_name}",
+    response_model=MessageResponse,
+    tags=["Categories"],
+)
 def remove_keyword(category_name: str, keyword_name: str):
     rules = load_category_rules(app.state.rules_path)
 
@@ -229,7 +265,11 @@ def remove_keyword(category_name: str, keyword_name: str):
     return {"message": "Keyword removed successfully."}
 
 
-@app.delete("/transactions/{transaction_id}")
+@app.delete(
+    "/transactions/{transaction_id}",
+    response_model=MessageResponse,
+    tags=["Transactions"],
+)
 def remove_transaction(transaction_id: int):
     if transaction_id <= 0 or transaction_id > 2**63 - 1:
         raise HTTPException(
@@ -246,7 +286,12 @@ def remove_transaction(transaction_id: int):
     return {"message": "Transaction removed successfully."}
 
 
-@app.post("/transactions/import", status_code=201)
+@app.post(
+    "/transactions/import",
+    response_model=ImportResponse,
+    status_code=201,
+    tags=["Transactions"],
+)
 def upload_transactions(
     file: UploadFile = File(...),
     allow_duplicates: bool = False,
