@@ -8,3 +8,7 @@ __pycache__/
 
 # Allow sample data
 !data/sample_transactions.csv
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/

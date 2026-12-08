@@ -25,13 +25,18 @@ def create_database(db_path):
 def get_transactions(db_path, start_date=None, end_date=None):
     connection = sqlite3.connect(db_path)
     try:
-        if start_date is not None and end_date is not None:
-            cursor = connection.execute(
-                "SELECT * FROM transactions WHERE date BETWEEN ? AND ?",
-                (start_date, end_date),
-            )
-        else:
-            cursor = connection.execute("SELECT * FROM transactions")
+        query = "SELECT * FROM transactions WHERE 1 = 1"
+        parameters = []
+
+        if start_date is not None:
+            query += " AND date >= ?"
+            parameters.append(start_date)
+
+        if end_date is not None:
+            query += " AND date <= ?"
+            parameters.append(end_date)
+
+        cursor = connection.execute(query, parameters)
         return cursor.fetchall()
     finally:
         connection.close()
@@ -113,27 +118,27 @@ def recategorize_transactions(db_path, rules):
 def get_spending_summary(db_path, start_date=None, end_date=None):
     connection = sqlite3.connect(db_path)
     try:
-        if start_date is not None and end_date is not None:
-            cursor = connection.execute(
-                """
-                SELECT category, -SUM(amount) AS total_amount
-                FROM transactions
-                WHERE amount < 0 AND date BETWEEN ? AND ?
-                GROUP BY category
-                ORDER BY total_amount DESC
-                """,
-                (start_date, end_date),
-            )
-        else:
-            cursor = connection.execute(
-                """
-                SELECT category, -SUM(amount) AS total_amount
-                FROM transactions
-                WHERE amount < 0
-                GROUP BY category
-                ORDER BY total_amount DESC
-                """
-            )
+        query = """
+            SELECT category, -SUM(amount) AS total_amount
+            FROM transactions
+            WHERE amount < 0
+        """
+        parameters = []
+
+        if start_date is not None:
+            query += " AND date >= ?"
+            parameters.append(start_date)
+
+        if end_date is not None:
+            query += " AND date <= ?"
+            parameters.append(end_date)
+
+        query += """
+            GROUP BY category
+            ORDER BY total_amount DESC
+        """
+
+        cursor = connection.execute(query, parameters)
         return cursor.fetchall()
     finally:
         connection.close()
