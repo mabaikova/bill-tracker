@@ -12,3 +12,13 @@ __pycache__/
 # Tool caches
 .ruff_cache/
 .pytest_cache/
+
+# Local environment configuration
+.env
+.env.*
+!.env.example
+
+# SQLite auxiliary files
+*.db-journal
+*.db-wal
+*.db-shm
